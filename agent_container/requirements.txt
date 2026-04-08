@@ -1,0 +1,23 @@
+# Core LLM + agent framework
+langchain>=0.3.0,<0.4.0
+langchain-core>=0.3.0,<0.4.0
+langchain-aws>=0.2.0,<0.3.0
+langchain-community>=0.3.0,<0.4.0
+langgraph>=0.2.0,<0.3.0
+
+# Vector store (in-memory FAISS — no server needed)
+faiss-cpu>=1.8.0
+
+# Web server
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+
+# AWS SDK (Bedrock + embeddings)
+boto3>=1.35.0
+
+# Database
+asyncpg>=0.29.0
+
+# Config helpers
+pydantic>=2.0.0
+python-dotenv>=1.0.0

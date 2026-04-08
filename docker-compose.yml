@@ -1,0 +1,168 @@
+version: "3.9"
+
+services:
+  api:
+    image: reactioncommerce/reaction:4.2.7
+    restart: unless-stopped
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_started
+      maildev:
+        condition: service_started
+    environment:
+      MONGO_URL: mongodb://mongo:27017/reaction?replicaSet=rs0
+      ROOT_URL: http://localhost:3000
+      STORE_URL: http://localhost:4000
+      REDIS_SERVER: redis://redis:6379
+      MAIL_URL: smtp://maildev:1025
+      STRIPE_API_KEY: YOUR_PRIVATE_STRIPE_API_KEY
+    networks:
+      - reaction
+    ports:
+      - "3000:3000"
+
+  storefront:
+    build:
+      context: ./storefront
+    restart: unless-stopped
+    environment:
+      CHOKIDAR_USEPOLLING: "true"
+      CHOKIDAR_INTERVAL: "300"
+    volumes:
+      - ./storefront:/app
+      - storefront-node-modules:/app/node_modules
+    networks:
+      - reaction
+    ports:
+      - "4000:4000"
+
+  mongo:
+    image: mongo:5.0
+    hostname: mongo
+    command: mongod --oplogSize 128 --replSet rs0 --storageEngine=wiredTiger
+    networks:
+      reaction:
+        aliases:
+          - mongo.reaction.localhost
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-db4:/data/db
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - test $$(echo "rs.status().ok" | mongo --quiet) -eq 1
+      interval: 10s
+      start_period: 30s
+
+  mongo-init:
+    image: mongo:5.0
+    depends_on:
+      - mongo
+    restart: "no"
+    entrypoint:
+      - bash
+      - -lc
+      - |
+        until mongo --host mongo:27017 --quiet --eval "db.adminCommand({ ping: 1 }).ok"; do
+          sleep 2
+        done
+        mongo --host mongo:27017 --quiet --eval "
+          try {
+            rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] })
+          } catch (error) {
+            if (!String(error).includes('already initialized')) {
+              throw error
+            }
+          }
+        "
+    networks:
+      - reaction
+
+  redis:
+    image: redis:7
+    networks:
+      - reaction
+    ports:
+      - "6379:6379"
+
+  maildev:
+    image: maildev/maildev
+    networks:
+      - reaction
+    ports:
+      - "1080:1080"
+      - "1025:1025"
+
+  # ---------------------------------------------------------------------------
+  # PostgreSQL — persistent store for chat sessions and message history
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sre_agent
+      POSTGRES_USER: sre
+      POSTGRES_PASSWORD: sre_secret
+    networks:
+      - reaction
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sre -d sre_agent"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ---------------------------------------------------------------------------
+  # Chat Interface — nginx serving the SRE Agent web UI
+  # Open: http://localhost:5000
+  # ---------------------------------------------------------------------------
+  chat-interface:
+    build:
+      context: ./chat_interface
+    restart: unless-stopped
+    depends_on:
+      - sre-agent
+    networks:
+      - reaction
+    ports:
+      - "5000:5000"
+
+  # ---------------------------------------------------------------------------
+  # SRE Agent — AWS Bedrock-powered incident management + RAG runbook assistant
+  # Chat:      POST http://localhost:8888/chat
+  # Incidents: GET  http://localhost:8888/incidents
+  # Health:    GET  http://localhost:8888/health
+  # ---------------------------------------------------------------------------
+  sre-agent:
+    build:
+      context: ./agent_container
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - ./agent_container/.env
+    environment:
+      DATABASE_URL: postgresql://sre:sre_secret@postgres:5432/sre_agent
+    networks:
+      - reaction
+    ports:
+      - "8888:8888"
+    volumes:
+      # Hot-reload source during development
+      - ./agent_container:/app
+
+networks:
+  reaction:
+    name: reaction.localhost
+
+volumes:
+  mongo-db4:
+  storefront-node-modules:
+  postgres-data:

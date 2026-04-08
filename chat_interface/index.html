@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SRE Agent</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="layout">
+
+    <!-- ── Sidebar ─────────────────────────────────────────────── -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <span class="logo-icon">⚙</span>
+        <span class="logo-text">SRE Agent</span>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="section-label">STATUS</div>
+        <div id="agent-status" class="status-badge checking">
+          <span class="status-dot"></span>
+          <span class="status-text">Checking…</span>
+        </div>
+        <div id="model-label" class="model-label">—</div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="section-label">
+          ACTIVE INCIDENTS
+          <button id="refresh-incidents" class="icon-btn" title="Refresh">↻</button>
+        </div>
+        <ul id="incident-list" class="incident-list">
+          <li class="incident-empty">No active incidents</li>
+        </ul>
+      </div>
+
+      <div class="sidebar-section sidebar-bottom">
+        <div class="section-label">QUICK ACTIONS</div>
+        <button class="quick-btn" data-prompt="List all active incidents">📋 List incidents</button>
+        <button class="quick-btn" data-prompt="What are the runbook steps for high CPU usage?">🔥 High CPU runbook</button>
+        <button class="quick-btn" data-prompt="What should I do if a service is completely down?">🚨 Service down runbook</button>
+        <button class="quick-btn" data-prompt="Walk me through the database connection issues runbook">🗄️ DB issues runbook</button>
+      </div>
+    </aside>
+
+    <!-- ── Main chat area ────────────────────────────────────────── -->
+    <main class="chat-area">
+      <header class="chat-header">
+        <div class="chat-title">
+          <span id="session-title">New Conversation</span>
+          <span class="chat-subtitle">Powered by AWS Bedrock · Claude Haiku 3</span>
+        </div>
+        <div class="chat-header-actions">
+          <button id="new-chat-btn" class="header-btn" title="Start new conversation">＋ New Chat</button>
+          <button id="clear-chat" class="icon-btn" title="Clear display">🗑</button>
+        </div>
+      </header>
+
+      <div id="readonly-banner" class="readonly-banner hidden">
+        Viewing past conversation (read-only)
+        <button id="resume-chat-btn">Resume as new chat</button>
+      </div>
+
+      <div id="messages" class="messages">
+        <!-- Welcome message -->
+        <div class="message agent">
+          <div class="avatar">SRE</div>
+          <div class="bubble">
+            <p>Hello! I'm your <strong>SRE Agent</strong>. I can help you:</p>
+            <ul>
+              <li>Create and track incidents (P1–P4)</li>
+              <li>Walk through runbooks for common issues</li>
+              <li>Update incident status as you resolve problems</li>
+            </ul>
+            <p>Describe what's happening and I'll get to work.</p>
+          </div>
+        </div>
+        <div id="typing-indicator" class="typing-indicator hidden">
+          <div class="avatar">SRE</div>
+          <div class="bubble typing">
+            <span></span><span></span><span></span>
+          </div>
+        </div>
+      </div>
+
+      <form id="chat-form" class="chat-input-bar">
+        <textarea
+          id="user-input"
+          placeholder="Describe an incident or ask about a runbook…"
+          rows="1"
+          autocomplete="off"
+        ></textarea>
+        <button type="submit" id="send-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <line x1="22" y1="2" x2="11" y2="13" />
+            <polygon points="22 2 15 22 11 13 2 9 22 2" />
+          </svg>
+        </button>
+      </form>
+    </main>
+
+    <!-- ── History panel (right) ─────────────────────────────── -->
+    <aside class="history-panel">
+      <div class="history-header">
+        <span class="history-title">History</span>
+        <button id="refresh-sessions" class="icon-btn" title="Refresh">↻</button>
+      </div>
+      <div id="session-list" class="session-list">
+        <div class="session-empty">No past conversations yet</div>
+      </div>
+    </aside>
+
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
