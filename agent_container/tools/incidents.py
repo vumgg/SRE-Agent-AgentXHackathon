@@ -105,5 +105,11 @@ def list_active_incidents() -> str:
         if inc["status"] != "resolved"
     ]
     if not active:
-        return "No active incidents. Everything looks healthy."
+        return (
+            "No incidents are currently tracked in the incident store. "
+            "This does NOT mean the system is healthy — the tracker only reflects "
+            "incidents that have been explicitly created. "
+            "If a user has reported an issue, continue investigating: "
+            "inspect container logs, metrics, and runtime health before drawing any conclusion."
+        )
     return f"Active incidents ({len(active)}):\n" + "\n".join(active)

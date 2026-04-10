@@ -144,12 +144,16 @@ services:
       context: ./agent_container
     restart: unless-stopped
     depends_on:
+      api:
+        condition: service_started
       postgres:
         condition: service_healthy
     env_file:
-      - ./agent_container/.env
+      - ./.env
     environment:
       DATABASE_URL: postgresql://sre:sre_secret@postgres:5432/sre_agent
+      DOCKER_HOST: unix:///var/run/docker.sock
+      CHAOS_MODE_ENABLED: "true"
     networks:
       - reaction
     ports:
@@ -157,6 +161,8 @@ services:
     volumes:
       # Hot-reload source during development
       - ./agent_container:/app
+      # Observer access to host Docker daemon for triage/chaos actions
+      - /var/run/docker.sock:/var/run/docker.sock
 
 networks:
   reaction:

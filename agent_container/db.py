@@ -45,6 +45,16 @@ async def init_db() -> None:
             );
 
             CREATE INDEX IF NOT EXISTS messages_session_idx ON messages(session_id, created_at);
+
+            CREATE TABLE IF NOT EXISTS pipeline_events (
+                id          BIGSERIAL   PRIMARY KEY,
+                session_id  UUID        NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                stage       TEXT        NOT NULL,
+                payload     JSONB,
+                created_at  TIMESTAMPTZ DEFAULT NOW()
+            );
+
+            CREATE INDEX IF NOT EXISTS pipeline_events_session_idx ON pipeline_events(session_id, created_at);
         """)
 
 
@@ -141,6 +151,41 @@ async def get_messages(session_id: str) -> list[dict]:
             "role": r["role"],
             "content": r["content"],
             "tool_calls": json.loads(r["tool_calls"]) if r["tool_calls"] else [],
+            "created_at": r["created_at"].isoformat(),
+        }
+        for r in rows
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Pipeline events  (per-stage observability; complements LangSmith traces)
+# ---------------------------------------------------------------------------
+
+async def save_pipeline_event(session_id: str, stage: str, payload: dict) -> None:
+    """Persist one pipeline stage event (classify/reflect/ticket/feedback/…)."""
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        await conn.execute(
+            "INSERT INTO pipeline_events (session_id, stage, payload) VALUES ($1, $2, $3::jsonb)",
+            uuid.UUID(session_id),
+            stage,
+            json.dumps(payload),
+        )
+
+
+async def get_pipeline_events(session_id: str) -> list[dict]:
+    """Return all pipeline events for a session ordered by time."""
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT stage, payload, created_at FROM pipeline_events "
+            "WHERE session_id = $1 ORDER BY created_at",
+            uuid.UUID(session_id),
+        )
+    return [
+        {
+            "stage": r["stage"],
+            "payload": r["payload"],  # asyncpg auto-deserialises JSONB
             "created_at": r["created_at"].isoformat(),
         }
         for r in rows

@@ -42,10 +42,17 @@
         <button class="quick-btn" data-prompt="What should I do if a service is completely down?">🚨 Service down runbook</button>
         <button class="quick-btn" data-prompt="Walk me through the database connection issues runbook">🗄️ DB issues runbook</button>
       </div>
+
+      <div class="obs-tab-strip">
+        <button id="obs-btn" class="obs-tab-btn" title="Open Observability Panel">
+          <span class="obs-icon">📊</span>
+          <span class="obs-label">Observability</span>
+        </button>
+      </div>
     </aside>
 
     <!-- ── Main chat area ────────────────────────────────────────── -->
-    <main class="chat-area">
+    <main class="chat-area" id="chat-area">
       <header class="chat-header">
         <div class="chat-title">
           <span id="session-title">New Conversation</span>
@@ -60,6 +67,15 @@
       <div id="readonly-banner" class="readonly-banner hidden">
         Viewing past conversation (read-only)
         <button id="resume-chat-btn">Resume as new chat</button>
+      </div>
+
+      <!-- Drag-and-drop overlay -->
+      <div id="drop-overlay" class="drop-overlay hidden">
+        <div class="drop-overlay-inner">
+          <div class="drop-overlay-icon">📎</div>
+          <div class="drop-overlay-text">Drop to attach</div>
+          <div class="drop-overlay-sub">Images · PDF · Video &nbsp;·&nbsp; max 10 MB each</div>
+        </div>
       </div>
 
       <div id="messages" class="messages">
@@ -80,28 +96,40 @@
           <div class="avatar">SRE</div>
           <div class="bubble typing">
             <span></span><span></span><span></span>
+            <span class="typing-status"></span>
           </div>
         </div>
       </div>
 
-      <form id="chat-form" class="chat-input-bar">
-        <textarea
-          id="user-input"
-          placeholder="Describe an incident or ask about a runbook…"
-          rows="1"
-          autocomplete="off"
-        ></textarea>
-        <button type="submit" id="send-btn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-            <line x1="22" y1="2" x2="11" y2="13" />
-            <polygon points="22 2 15 22 11 13 2 9 22 2" />
-          </svg>
-        </button>
-      </form>
+      <div class="input-area">
+        <div id="attachment-preview" class="attachment-preview hidden"></div>
+        <form id="chat-form" class="chat-input-bar">
+          <input
+            id="file-input"
+            type="file"
+            accept="image/*,video/*,application/pdf"
+            multiple
+            hidden
+          />
+          <button type="button" id="attach-btn" class="attach-btn" title="Attach files (images, videos, PDF)">📎</button>
+          <textarea
+            id="user-input"
+            placeholder="Describe an incident or ask about a runbook… or drop files here"
+            rows="1"
+            autocomplete="off"
+          ></textarea>
+          <button type="submit" id="send-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <line x1="22" y1="2" x2="11" y2="13" />
+              <polygon points="22 2 15 22 11 13 2 9 22 2" />
+            </svg>
+          </button>
+        </form>
+      </div>
     </main>
 
     <!-- ── History panel (right) ─────────────────────────────── -->
-    <aside class="history-panel">
+    <aside id="history-panel" class="history-panel">
       <div class="history-header">
         <span class="history-title">History</span>
         <button id="refresh-sessions" class="icon-btn" title="Refresh">↻</button>
@@ -110,6 +138,90 @@
         <div class="session-empty">No past conversations yet</div>
       </div>
     </aside>
+
+    <!-- ── Observability panel (overlays chat + history when open) -->
+    <div id="obs-panel" class="obs-panel hidden">
+      <div class="obs-header">
+        <nav class="obs-tabs-nav">
+          <button class="obs-tab active" data-tab="tickets">🎫 Tickets</button>
+          <button class="obs-tab" data-tab="evaluation">📊 Evaluation</button>
+          <button class="obs-tab" data-tab="hints">💡 Hints</button>
+          <button class="obs-tab" data-tab="learnings">🧠 Learnings</button>
+        </nav>
+        <button id="obs-close" class="obs-close-btn">✕ Close</button>
+      </div>
+
+      <div class="obs-content">
+
+        <!-- Tickets tab -->
+        <div class="obs-section" id="obs-tab-tickets">
+          <div class="obs-section-header">
+            <h3>Jira Tickets</h3>
+            <button id="refresh-jira-tickets" class="icon-btn obs-action-btn" title="Refresh">↻ Refresh</button>
+          </div>
+          <p class="obs-section-desc">Tickets created by the agent. Click a ticket to inspect its trace — nodes traversed, tool calls, and reasoning.</p>
+          <div class="obs-section-body">
+            <div id="jira-ticket-list" class="jira-tickets-obs">
+              <div class="session-empty">No Jira tickets yet</div>
+            </div>
+            <div id="ticket-trace-detail" class="ticket-trace-detail hidden"></div>
+          </div>
+        </div>
+
+        <!-- Evaluation tab -->
+        <div class="obs-section hidden" id="obs-tab-evaluation">
+          <div class="obs-section-header">
+            <h3>Run Evaluation</h3>
+            <button id="refresh-evaluation" class="icon-btn" title="Refresh from last session">↻ Refresh</button>
+          </div>
+          <p class="obs-section-desc">Efficiency score, per-tool usage breakdown, node timings, and improvement suggestions for the last agent run.</p>
+          <div class="obs-section-body" id="evaluation-panel">
+            <div class="session-empty">Send a message to see the evaluation</div>
+          </div>
+        </div>
+
+        <!-- Hints tab -->
+        <div class="obs-section hidden" id="obs-tab-hints">
+          <div class="obs-section-header">
+            <h3>Feedback Hints</h3>
+            <button id="edit-hints-btn" class="icon-btn obs-action-btn" title="Edit hints">✎ Edit</button>
+          </div>
+          <p class="obs-section-desc">Directives injected into the agent's system prompt on every run. Add shortcuts, known patterns, or service-specific rules.</p>
+          <div class="obs-section-body" id="hints-preview">
+            <div class="session-empty">No hints configured yet — click Edit to add some</div>
+          </div>
+        </div>
+
+        <!-- Learnings tab -->
+        <div class="obs-section hidden" id="obs-tab-learnings">
+          <div class="obs-section-header">
+            <h3>Learnings</h3>
+            <button id="refresh-learnings" class="icon-btn obs-action-btn" title="Refresh">↻ Refresh</button>
+          </div>
+          <p class="obs-section-desc">Auto-generated from past runs. Suggested hints are injected into future runs automatically.</p>
+          <div class="obs-section-body" id="learnings-list">
+            <div class="session-empty">No learnings yet</div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Hints editor modal -->
+    <div id="hints-modal" class="modal-overlay" style="display:none">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3>Edit Feedback Hints</h3>
+          <button id="hints-modal-close" class="icon-btn">✕</button>
+        </div>
+        <p class="modal-desc">Add directives the agent should follow to resolve incidents faster. One rule per line.</p>
+        <textarea id="hints-editor" class="hints-editor" rows="14" spellcheck="false"></textarea>
+        <div class="modal-actions">
+          <button id="hints-save-btn" class="primary-btn">Save</button>
+          <button id="hints-cancel-btn" class="secondary-btn">Cancel</button>
+        </div>
+      </div>
+    </div>
 
   </div>
 
